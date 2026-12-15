@@ -43,3 +43,43 @@ tasks.named('run') {
     // Forward -Dascii.* properties, e.g. gradlew run -Dascii.screenshot=out.png
     systemProperties System.getProperties().findAll { it.key.toString().startsWith('ascii.') }
 }
+
+version = (findProperty('appVersion') ?: '0.1.0').toString().replaceFirst(/^v/, '')
+
+tasks.register('dist', Jar) {
+    group = 'distribution'
+    description = 'Builds one runnable jar with every library inside.'
+    archiveBaseName = 'shatterbit'
+    manifest { attributes 'Main-Class': application.mainClass }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from sourceSets.main.output
+    dependsOn configurations.runtimeClasspath
+    from {
+        configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', 'META-INF/INDEX.LIST'
+}
+
+tasks.register('packageWindows', Exec) {
+    group = 'distribution'
+    description = 'Builds a Windows app folder with Shatterbit.exe and its own Java runtime.'
+    dependsOn 'dist'
+    def input = layout.buildDirectory.dir('jpackage/input')
+    def output = layout.buildDirectory.dir('jpackage/output')
+    def jar = tasks.named('dist').flatMap { it.archiveFile }
+    doFirst {
+        delete input, output
+        copy { from jar; into input }
+    }
+    def jpackage = new File(System.getProperty('java.home'), 'bin/jpackage').path
+    commandLine jpackage,
+            '--type', 'app-image',
+            '--name', 'Shatterbit',
+            '--app-version', version,
+            '--vendor', 'Shatterbit',
+            '--input', input.get().asFile.path,
+            '--main-jar', "shatterbit-${version}.jar",
+            '--add-modules', 'java.base,java.desktop,jdk.unsupported',
+            '--jlink-options', '--strip-debug --no-man-pages --no-header-files --compress=zip-6',
+            '--dest', output.get().asFile.path
+}

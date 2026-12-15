@@ -29,6 +29,31 @@ Java 21, LibGDX 1.13 (LWJGL3), Gradle.
 `./gradlew test` also writes `build/reports/balance.txt` (400 autopilot runs) and the icon
 previews in `build/reports/icon/`.
 
+## Download
+
+Each [release](https://github.com/Splodgebox/shatterbit/releases) has two files:
+
+- `shatterbit-<version>-windows.zip`: unzip it and run `Shatterbit.exe`. Java is included.
+- `shatterbit-<version>.jar`: for any system with Java 21 or newer, run `java -jar shatterbit-<version>.jar`.
+
+## Build and release
+
+```
+./gradlew dist             # build/libs/shatterbit-<version>.jar
+./gradlew packageWindows   # build/jpackage/output/Shatterbit/Shatterbit.exe (Windows only)
+```
+
+To publish a release, push a version tag. The Release workflow runs the tests, builds both files
+and attaches them to a new GitHub release:
+
+```
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Running the workflow by hand from the Actions tab builds the files and keeps them on that run,
+without making a release.
+
 ## Controls
 
 | Key | Action |
