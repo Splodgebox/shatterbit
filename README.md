@@ -103,3 +103,7 @@ Pass these as `-D` system properties, for example
 | `ascii.fullscreen=true` | Forces fullscreen in screenshot mode |
 
 Settings are saved in `~/.prefs/bit-armory`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
