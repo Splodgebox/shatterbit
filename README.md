@@ -74,7 +74,8 @@ Pass these as `-D` system properties, for example
 
 | Property | Effect |
 | --- | --- |
-| `ascii.screen=title\|fight\|run\|gallery\|settings` | Screen to start on |
+| `ascii.screen=title\|fight\|run\|gallery\|settings\|tutorial\|newrun` | Screen to start on (`newrun` opens the first-run tutorial question) |
+| `ascii.tutorialskip=<n>` | Skips the first n tutorial steps that wait for Enter |
 | `ascii.enemy=sentinel\|wisp\|scuttler\|warden\|knight` | Enemy for `screen=fight` |
 | `ascii.seed=<n>` | Fixed seed for a fight |
 | `ascii.select=<i>` | Menu cursor position |

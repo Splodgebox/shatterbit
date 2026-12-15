@@ -70,6 +70,10 @@ public final class FightScreen implements Screen {
     private int keyTarget;
     private EnemyHit lastHit;
     private boolean partHintDone;
+    private final Tutorial tutorial;
+    private float stepChangedAt = -10f;
+    private int enemyHudBottom = 20;
+    private Region intentBox;
 
     private final BitFlicker flicker = BitFlicker.idle();
     private final IntentPulse intentPulse = new IntentPulse();
@@ -102,15 +106,23 @@ public final class FightScreen implements Screen {
     }
 
     public FightScreen(ScreenHost host, long seed, EnemyDef enemy) {
-        this(host, seed, null, enemy);
+        this(host, seed, null, enemy, null);
     }
 
     public FightScreen(ScreenHost host, Run run) {
-        this(host, run.getFloor() * 7919L + 17, run, run.nextEnemy());
+        this(host, run.getFloor() * 7919L + 17, run, run.nextEnemy(), null);
     }
 
-    private FightScreen(ScreenHost host, long seed, Run run, EnemyDef enemy) {
+    public static FightScreen tutorial(ScreenHost host) {
+        host.markTutorialSeen();
+        Tutorial tutorial = new Tutorial();
+        for (int i = Integer.getInteger("ascii.tutorialskip", 0); i > 0; i--) tutorial.acknowledge();
+        return new FightScreen(host, Tutorial.SEED, null, EnemyDef.SENTINEL, tutorial);
+    }
+
+    private FightScreen(ScreenHost host, long seed, Run run, EnemyDef enemy, Tutorial tutorial) {
         this.host = host;
+        this.tutorial = tutorial;
         this.seed = seed;
         this.run = run;
         this.practiceEnemy = enemy;
@@ -159,7 +171,7 @@ public final class FightScreen implements Screen {
         phaseChangedAt = -10f;
         keyTarget = 0;
         lastHit = null;
-        partHintDone = combat.getEnemy().getParts().isEmpty() || (run != null && run.getFloor() > 0);
+        partHintDone = tutorial != null || combat.getEnemy().getParts().isEmpty() || (run != null && run.getFloor() > 0);
         coreCell = weakPointCentre(1);
         processEvents();
     }
@@ -187,6 +199,14 @@ public final class FightScreen implements Screen {
             host.show(MenuScreen.title(host));
             return;
         }
+        if (tutorial != null && tutorial.waitingForEnter() && combat.getPhase() == Combat.Phase.PLAYER_TURN) {
+            if (keyEnter() || pointer.pressed()) {
+                tutorial.acknowledge();
+                stepChangedAt = now;
+                host.audio().play(Sfx.UI_SELECT);
+            }
+            return;
+        }
         switch (combat.getPhase()) {
             case WON, LOST -> updateEnded();
             case ENEMY_TURN -> updateEnemyTurn();
@@ -202,7 +222,9 @@ public final class FightScreen implements Screen {
             if (!erosion.lastChanged().isEmpty()) bursts.add(new Burst(erosion.lastChanged(), now, 0.3f, 1.2f));
         }
         if (endPanelVisible() && (keyEnter() || pointer.pressed())) {
-            if (run == null) {
+            if (tutorial != null && tutorial.isWon()) {
+                host.show(RunScreens.newRun(host));
+            } else if (run == null) {
                 restarts++;
                 start();
                 playFightMusic();
@@ -360,6 +382,7 @@ public final class FightScreen implements Screen {
         Enemy enemy = combat.getEnemy();
         int enemyHits = 0, playerHits = 0;
         for (CombatEvent e : events) {
+            if (tutorial != null && tutorial.on(e)) stepChangedAt = now;
             Sfx cue = SoundCues.cue(e);
             if (cue != null) {
                 int index = e instanceof EnemyHit ? enemyHits : e instanceof PlayerHit ? playerHits : 0;
@@ -582,6 +605,7 @@ public final class FightScreen implements Screen {
         switch (combat.getPhase()) {
             case PLAYER_TURN -> {
                 drawPartHint(frame, time);
+                if (tutorial != null) drawTutorial(frame, time);
                 drawHand(frame, time);
             }
             case ENEMY_TURN -> drawBanner(frame, "ENEMY TURN", ENEMY_HP);
@@ -602,6 +626,87 @@ public final class FightScreen implements Screen {
                 TextSize.MEDIUM, Ink.ACTIVE, 1f, ascii.render.Label.Align.CENTRE, true);
         Text.put(frame, mid, handTop - 11, "A BROKEN PART WEAKENS EVERY MOVE IT MAKES",
                 TextSize.MEDIUM, Ink.TEXT, 1f, ascii.render.Label.Align.CENTRE, true);
+    }
+
+    private void drawTutorial(GlyphFrame frame, float time) {
+        Tutorial.Step step = tutorial.current();
+        if (step == null) return;
+        Ink pulse = ((int) (time * 3)) % 2 == 0 ? Ink.ACTIVE : Ink.ENERGY;
+        boolean stuck = !step.waitsForEnter && !canDo(step);
+
+        switch (step) {
+            case WELCOME -> {
+                Panel.border(frame, new Region(1, 1, PANEL_COLS - 4, 11), pulse);
+                Panel.border(frame, new Region(arena.col() + 2, 4, 44, enemyHudBottom - 4), pulse);
+            }
+            case INTENT -> {
+                if (intentBox != null) Panel.border(frame, intentBox, pulse);
+            }
+            case WEAK_POINT -> {
+                float k = 0.16f + 0.10f * (float) Math.sin(time * 8);
+                for (Cell cell : weakCells(combat.getEnemy().getPhase(), true)) {
+                    if (erosion.isLive(cell.col(), cell.row())) frame.setBackground(frameCol(cell.col()), frameRow(cell.row()), k * 1.4f, k * 0.4f, k * 1.2f);
+                }
+            }
+            case BREAK -> {
+                for (Part p : combat.getEnemy().getParts()) {
+                    if (!combat.getEnemy().isBroken(p.id())) highlightPart(frame, p.id(), time);
+                }
+            }
+            default -> { }
+        }
+        if (step == Tutorial.Step.END_TURN || stuck) {
+            Panel.border(frame, new Region(endTurnButton.col() - 1, endTurnButton.row() - 1,
+                    endTurnButton.cols() + 2, endTurnButton.rows() + 2), pulse);
+        }
+
+        if (dragging >= 0) return;
+        int left = enemyAt.col() + enemyGrid.getCols() + 3;
+        int width = host.cols() - left - 3;
+        int textCols = width - 6;
+        List<String> body = Text.wrap(step.text, textCols, TextSize.MEDIUM);
+        List<String> nudge = stuck
+                ? Text.wrap("NO CARD FOR THIS IN YOUR HAND. PRESS END TURN TO DRAW NEW ONES.", textCols, TextSize.MEDIUM)
+                : List.of();
+        int height = 9 + body.size() * 3 + (nudge.isEmpty() ? 0 : 1 + nudge.size() * 3) + (step.waitsForEnter ? 4 : 0);
+        int bottom = handTop - 4;
+        int top = Math.min(intentBox == null ? 4 : intentBox.lastRow() + 3, bottom - height);
+        Region box = new Region(left, top, width, height);
+        Panel.clear(frame, box, Panel.PANEL_BG);
+        Panel.border(frame, box, now - stepChangedAt < 0.8f ? Ink.HEAL : Ink.TITLE);
+
+        int x = left + 3, y = top + 2;
+        Text.draw(frame, x, y, "TUTORIAL   " + tutorial.number(step) + "/" + tutorial.total(), TextSize.SMALL, Ink.HINT);
+        Text.draw(frame, x, y + 2, step.title, TextSize.LARGE, Ink.ACTIVE);
+        y += 7;
+        for (String line : body) {
+            Text.draw(frame, x, y, line, TextSize.MEDIUM, Ink.TEXT);
+            y += 3;
+        }
+        if (!nudge.isEmpty()) {
+            y += 1;
+            for (String line : nudge) {
+                Text.draw(frame, x, y, line, TextSize.MEDIUM, Ink.ENERGY);
+                y += 3;
+            }
+        }
+        if (step.waitsForEnter) {
+            Text.draw(frame, x, y + 1, "ENTER OR CLICK TO CONTINUE", TextSize.MEDIUM, pulse);
+        }
+    }
+
+    private boolean canDo(Tutorial.Step step) {
+        for (int i = 0; i < hand().size(); i++) {
+            if (combat.canPlay(i) != Combat.PlayResult.OK) continue;
+            Card card = hand().get(i);
+            boolean fits = switch (step) {
+                case GUARD -> card.block() > 0;
+                case ATTACK, WEAK_POINT, BREAK -> card.isAttack();
+                default -> true;
+            };
+            if (fits) return true;
+        }
+        return step == Tutorial.Step.END_TURN;
     }
 
     private void dimDormantWeakPoint(GlyphFrame frame) {
@@ -730,6 +835,7 @@ public final class FightScreen implements Screen {
             }
             partRow += 4;
         }
+        enemyHudBottom = partRow;
 
         if (combat.isOver()) return;
         int right = enemyAt.col() + enemyGrid.getCols() + 6;
@@ -754,6 +860,7 @@ public final class FightScreen implements Screen {
         List<String> lines = new ArrayList<>(Text.wrap(explain, host.cols() - right - 2, TextSize.MEDIUM));
         for (int i = 0; i < lines.size(); i++) Text.draw(frame, right, 13 + i * 2, lines.get(i), TextSize.MEDIUM, Ink.TEXT);
         Part acting = intent.part() == null ? null : e.getDef().part(intent.part());
+        intentBox = new Region(right - 3, 3, host.cols() - right + 1, 15 + lines.size() * 2 + (acting != null ? 3 : 0));
         if (acting != null) {
             String who = intent.weakened() ? acting.name().toUpperCase() + " IS BROKEN" : "WITH ITS " + acting.name().toUpperCase();
             Text.draw(frame, right, 14 + lines.size() * 2, who, TextSize.MEDIUM, intent.weakened() ? Ink.HEAL : Ink.ACTIVE);
@@ -890,7 +997,8 @@ public final class FightScreen implements Screen {
         for (int i = 0; i < lines.length; i++) {
             Text.centre(frame, box.centreCol(1), box.row() + 11 + i * 3, lines[i], TextSize.MEDIUM, i == 2 ? HP_FULL : Ink.TEXT);
         }
-        String hint = run == null ? "ENTER  FIGHT AGAIN       ESC  MENU"
+        String hint = tutorial != null && won ? "ENTER  START YOUR FIRST RUN       ESC  MENU"
+                : run == null ? "ENTER  FIGHT AGAIN       ESC  MENU"
                 : won ? (run.isLastFight() ? "ENTER  FINISH THE RUN" : "ENTER  CHOOSE A REWARD")
                 : "ENTER  SEE HOW THE RUN WENT";
         Text.centre(frame, box.centreCol(1), box.lastRow() - 3, hint, TextSize.MEDIUM, Ink.SELECTED);

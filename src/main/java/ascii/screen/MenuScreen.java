@@ -20,6 +20,7 @@ import ascii.ui.BigText;
 import ascii.ui.Ink;
 import ascii.ui.Logo;
 import ascii.ui.Menu;
+import ascii.ui.Panel;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 
@@ -38,6 +39,9 @@ public final class MenuScreen implements Screen {
     private final ContentGrid background;
     private final List<Effect> effects = List.of(BitFlicker.idle(), LightSweep.blade());
     private final boolean logo;
+    private boolean asking;
+    private int answer;
+    private static final String[] ANSWERS = {"YES, SHOW ME HOW", "NO, START THE RUN"};
 
     private static final int LOGO_TOP = 4, LOGO_BAND = 26;
     private static final String TAGLINE = "BREAK THEM BIT BY BIT";
@@ -60,14 +64,26 @@ public final class MenuScreen implements Screen {
     }
 
     public static MenuScreen title(ScreenHost host) {
-        return new MenuScreen(host, "", List.of(
-                new Item("NEW RUN", "sentinel.txt", () -> host.show(RunScreens.newRun(host))),
+        MenuScreen[] self = new MenuScreen[1];
+        self[0] = new MenuScreen(host, "", List.of(
+                new Item("NEW RUN", "sentinel.txt", () -> {
+                    if (host.tutorialSeen()) host.show(RunScreens.newRun(host));
+                    else self[0].askAboutTutorial();
+                }),
+                new Item("TUTORIAL", "character.txt", () -> host.show(FightScreen.tutorial(host))),
                 new Item("GALLERY", "scuttler.txt", () -> host.show(gallery(host))),
-                new Item("SETTINGS", "wisp.txt", () -> host.show(new SettingsScreen(host, () -> host.show(title(host).select(2))))),
+                new Item("SETTINGS", "wisp.txt", () -> host.show(new SettingsScreen(host, () -> host.show(title(host).select(3))))),
                 new Item("QUIT", null, host::quit)),
                 host::quit,
                 List.of("UP/DOWN  MOVE", "ENTER    SELECT", "ESC      QUIT"),
                 true);
+        return self[0];
+    }
+
+    public MenuScreen askAboutTutorial() {
+        asking = true;
+        answer = 0;
+        return this;
     }
 
     public static MenuScreen gallery(ScreenHost host) {
@@ -97,6 +113,10 @@ public final class MenuScreen implements Screen {
 
     @Override
     public void update(Pointer pointer, float time) {
+        if (asking) {
+            updateQuestion(pointer);
+            return;
+        }
         int before = menu.getCursor();
         if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
             onBack.run();
@@ -120,6 +140,69 @@ public final class MenuScreen implements Screen {
             return;
         }
         if (menu.getCursor() != before) host.audio().play(Sfx.UI_MOVE);
+    }
+
+    private Region questionBox() {
+        return new Region(viewer.centreCol(118), 26, 118, 40);
+    }
+
+    private Region answerButton(int i) {
+        Region box = questionBox();
+        int w = 50;
+        int gap = 8;
+        int left = box.centreCol(2 * w + gap);
+        return new Region(left + i * (w + gap), box.row() + 28, w, 7);
+    }
+
+    private void updateQuestion(Pointer pointer) {
+        int before = answer;
+        if (Gdx.input.isKeyJustPressed(Input.Keys.ESCAPE)) {
+            asking = false;
+            return;
+        }
+        if (Gdx.input.isKeyJustPressed(Input.Keys.LEFT) || Gdx.input.isKeyJustPressed(Input.Keys.A)
+                || Gdx.input.isKeyJustPressed(Input.Keys.UP) || Gdx.input.isKeyJustPressed(Input.Keys.W)) answer = 0;
+        if (Gdx.input.isKeyJustPressed(Input.Keys.RIGHT) || Gdx.input.isKeyJustPressed(Input.Keys.D)
+                || Gdx.input.isKeyJustPressed(Input.Keys.DOWN) || Gdx.input.isKeyJustPressed(Input.Keys.S)) answer = 1;
+        int hovered = -1;
+        for (int i = 0; i < ANSWERS.length; i++) if (answerButton(i).contains(pointer.col(), pointer.row())) hovered = i;
+        if (hovered >= 0 && pointer.moved()) answer = hovered;
+        boolean enter = Gdx.input.isKeyJustPressed(Input.Keys.ENTER) || Gdx.input.isKeyJustPressed(Input.Keys.SPACE);
+        if (enter || (pointer.pressed() && hovered >= 0)) {
+            if (hovered >= 0) answer = hovered;
+            host.audio().play(Sfx.UI_SELECT);
+            if (answer == 0) {
+                host.show(FightScreen.tutorial(host));
+            } else {
+                host.markTutorialSeen();
+                host.show(RunScreens.newRun(host));
+            }
+            return;
+        }
+        if (answer != before) host.audio().play(Sfx.UI_MOVE);
+    }
+
+    private void drawQuestion(GlyphFrame frame) {
+        Region box = questionBox();
+        Panel.clear(frame, box, Panel.PANEL_BG);
+        Panel.border(frame, box, Ink.TITLE);
+        int mid = box.centreCol(1);
+        Text.centre(frame, mid, box.row() + 4, "FIRST TIME PLAYING?", TextSize.LARGE, Ink.ACTIVE);
+        String[] lines = {
+                "THE TUTORIAL IS ONE PRACTICE FIGHT THAT SHOWS YOU",
+                "HOW TO PLAY CARDS, BLOCK AND BREAK ENEMY PARTS.",
+                "",
+                "YOU CAN REPLAY IT ANY TIME FROM THE MENU.",
+        };
+        for (int i = 0; i < lines.length; i++) Text.centre(frame, mid, box.row() + 11 + i * 3, lines[i], TextSize.MEDIUM, Ink.TEXT);
+        for (int i = 0; i < ANSWERS.length; i++) {
+            Region b = answerButton(i);
+            boolean on = i == answer;
+            Panel.clear(frame, b, on ? Panel.HIGHLIGHT_BG : Panel.PANEL_BG);
+            Panel.border(frame, b, on ? Ink.SELECTED : Ink.IDLE);
+            Text.centre(frame, b.centreCol(1), b.row() + 3, ANSWERS[i], TextSize.MEDIUM, on ? Ink.SELECTED : Ink.IDLE);
+        }
+        Text.centre(frame, mid, box.lastRow() - 2, "ARROWS CHOOSE   ENTER CONFIRM   ESC CANCEL", TextSize.SMALL, Ink.HINT);
     }
 
     @Override
@@ -147,5 +230,6 @@ public final class MenuScreen implements Screen {
             Text.draw(frame, viewer.col() + 3, viewer.lastRow() - 1,
                     item.mask().toUpperCase() + "  " + grid.getCols() + "X" + grid.getRows(), TextSize.SMALL, Ink.HINT);
         }
+        if (asking) drawQuestion(frame);
     }
 }

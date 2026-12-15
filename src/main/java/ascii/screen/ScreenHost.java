@@ -19,4 +19,11 @@ public interface ScreenHost {
 
     default void setFullscreen(boolean on) {
     }
+
+    default boolean tutorialSeen() {
+        return true;
+    }
+
+    default void markTutorialSeen() {
+    }
 }

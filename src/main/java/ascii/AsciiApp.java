@@ -37,7 +37,7 @@ public final class AsciiApp extends ApplicationAdapter implements ScreenHost, Wi
     public static final int CELL_H = ascii.render.Cells.H;
     public static final int LOGICAL_W = 1600, LOGICAL_H = 900;
     // The old working title, kept so saved settings survive the rename to Shatterbit.
-    private static final String PREFS = "bit-armory", FULLSCREEN_KEY = "display.fullscreen";
+    private static final String PREFS = "bit-armory", FULLSCREEN_KEY = "display.fullscreen", TUTORIAL_KEY = "tutorial.seen";
 
     private SpriteBatch batch;
     private OrthographicCamera camera;
@@ -97,8 +97,10 @@ public final class AsciiApp extends ApplicationAdapter implements ScreenHost, Wi
                 case "knight" -> EnemyDef.KNIGHT;
                 default -> EnemyDef.SENTINEL;
             });
+            case "tutorial" -> FightScreen.tutorial(this);
+            case "newrun" -> MenuScreen.title(this).askAboutTutorial();
             case "run" -> RunScreens.devRun(this, Integer.getInteger("ascii.runfights", 0));
-            case "settings" -> new SettingsScreen(this, () -> show(MenuScreen.title(this).select(2))).select(select);
+            case "settings" -> new SettingsScreen(this, () -> show(MenuScreen.title(this).select(3))).select(select);
             case "gallery" -> MenuScreen.gallery(this).select(select);
             default -> MenuScreen.title(this).select(select);
         };
@@ -132,6 +134,20 @@ public final class AsciiApp extends ApplicationAdapter implements ScreenHost, Wi
         }
         g.getWindow().setIcon(icons);
         for (Pixmap pm : icons) pm.dispose();
+    }
+
+    private boolean tutorialSeenThisSession;
+
+    @Override
+    public boolean tutorialSeen() {
+        if (screenshotPath != null) return tutorialSeenThisSession;
+        return tutorialSeenThisSession || prefs().getBoolean(TUTORIAL_KEY, false);
+    }
+
+    @Override
+    public void markTutorialSeen() {
+        tutorialSeenThisSession = true;
+        if (screenshotPath == null) prefs().putBoolean(TUTORIAL_KEY, true).flush();
     }
 
     private static Preferences prefs() {
