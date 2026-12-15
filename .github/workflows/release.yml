@@ -41,8 +41,8 @@ jobs:
         run: |
           $v = "${{ steps.version.outputs.version }}"
           New-Item -ItemType Directory -Force release | Out-Null
-          Copy-Item "build/libs/shatterbit-$v.jar" "release/shatterbit-$v.jar"
-          Compress-Archive -Path build/jpackage/output/Shatterbit -DestinationPath "release/shatterbit-$v-windows.zip"
+          Copy-Item "game/build/libs/shatterbit-$v.jar" "release/shatterbit-$v.jar"
+          Compress-Archive -Path game/build/jpackage/output/Shatterbit -DestinationPath "release/shatterbit-$v-windows.zip"
 
       - name: Keep the files on this run
         uses: actions/upload-artifact@v4

@@ -26,8 +26,19 @@ Java 21, LibGDX 1.13 (LWJGL3), Gradle.
 ./gradlew test
 ```
 
-`./gradlew test` also writes `build/reports/balance.txt` (400 autopilot runs) and the icon
-previews in `build/reports/icon/`.
+`./gradlew test` also writes `game/build/reports/balance.txt` (400 autopilot runs) and the icon
+previews in `game/build/reports/icon/`.
+
+## Project layout
+
+Shatterbit is built on [bitgrid](https://github.com/Splodgebox/bitgrid), its own engine for games
+drawn from 0s and 1s. bitgrid draws the character grid, builds pictures from bit-art masks, breaks
+them apart bit by bit, and provides effects, text and menu widgets, sound, saved settings and the
+borderless window. This repository holds only the game, in `game/` (packages `shatterbit.*`).
+
+Gradle downloads bitgrid from JitPack. To work on both at once, clone bitgrid next to this
+folder (`../bitgrid`); the build then uses that copy instead, so engine changes show up straight
+away. Change `bitgridVersion` in `build.gradle` to move to a newer engine release.
 
 ## Download
 
@@ -39,8 +50,8 @@ Each [release](https://github.com/Splodgebox/shatterbit/releases) has two files:
 ## Build and release
 
 ```
-./gradlew dist             # build/libs/shatterbit-<version>.jar
-./gradlew packageWindows   # build/jpackage/output/Shatterbit/Shatterbit.exe (Windows only)
+./gradlew dist             # game/build/libs/shatterbit-<version>.jar
+./gradlew packageWindows   # game/build/jpackage/output/Shatterbit/Shatterbit.exe (Windows only)
 ```
 
 To publish a release, push a version tag. The Release workflow runs the tests, builds both files

@@ -1,1 +1,9 @@
-rootProject.name = 'ascii-game'
+rootProject.name = 'shatterbit'
+
+include 'game'
+
+// Work on bitgrid and Shatterbit side by side: when ../bitgrid exists, it is built from there
+// instead of downloaded from JitPack.
+if (file('../bitgrid/settings.gradle').exists()) {
+    includeBuild '../bitgrid'
+}
