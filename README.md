@@ -1,10 +1,23 @@
 # Shatterbit
 
 A card-fighting roguelike where everything on screen is drawn in code from text characters,
-mostly 1s and 0s. There are no image files. Enemies are built from bits; drag attack cards onto
-their weak points, or break their parts to weaken the moves those parts make.
+mostly 1s and 0s. The game loads no image files. Enemies are built from bits; drag attack cards
+onto their weak points, or break their parts to weaken the moves those parts make.
+
+![Shatterbit title screen](docs/screenshots/title.png)
 
 Java 21, LibGDX 1.13 (LWJGL3), Gradle.
+
+## Screenshots
+
+| | |
+| --- | --- |
+| ![Aiming a Slash at the Warden's tower shield](docs/screenshots/aim-at-part.png) | ![The Warden's shield breaks, so its next guard is wasted](docs/screenshots/part-broken.png) |
+| Aim at a part to see how much the card wears it down. | Break it, and every move that part makes is weakened. |
+| ![Aiming at the Corrupted Knight's sword arm](docs/screenshots/boss.png) | ![Choosing a reward card after a fight](docs/screenshots/reward.png) |
+| The boss, the Corrupted Knight, has three parts and mends them at half HP. | After each fight, take one of three cards or skip. |
+| ![The run path: three fights, an elite and the boss](docs/screenshots/run-path.png) | |
+| A run is three fights, an elite and the boss. | |
 
 ## Run
 
